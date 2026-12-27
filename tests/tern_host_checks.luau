@@ -371,6 +371,38 @@ do (function()
 		assert(fake.kv.summary.usage.claude.text == "0% · 40%")
 	end)
 
+	check("remaining quota flips a bar's fill and pace mark and drops its recent part", function()
+		fresh()
+		local now = os.time()
+		local w = { windowMinutes = 300, usedPercent = 40, resetsAt = os.date("!%Y-%m-%dT%H:%M:%SZ", now + 13500),
+			recent = { hours = 1, consumedPercent = 10 } }
+		local function meter(): any
+			local found
+			local function walk(v: any)
+				if type(v) ~= "table" then
+					return
+				end
+				if v.ui == "node" and v.args[1] == "meter" then
+					found = v.args[2]
+					return
+				end
+				for _, x in v do
+					walk(x)
+				end
+			end
+			walk((windowRow("k", "5h", w, now, false, nil, "")))
+			return assert(found, "no meter in the row")
+		end
+		local used = meter()
+		assert(used.value == 0.4 and math.abs(used.marks[1].at - 0.25) < 1e-9 and #used.parts == 2)
+		fake.kv.settings = { remainingQuota = true }
+		local left = meter()
+		assert(left.value == 0.6, "the fill shows used quota")
+		assert(math.abs(left.marks[1].at - 0.75) < 1e-9, "the pace mark sits at the used position")
+		assert(left.parts == nil and left.tone ~= nil, "recent use drawn as remaining quota")
+		assert(left.marks[1].tone == used.marks[1].tone, "display mode changed the pace warning")
+	end)
+
 	check("prefs: provider rows follow detected; toggling writes disabledProviders", function()
 		fresh("d1")
 		local s = prefs.new(fakeBlock().cx, "providers")
