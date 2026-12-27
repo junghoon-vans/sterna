@@ -138,6 +138,7 @@ local DEFAULTS = {
 	claudeComposite5h = true,
 	claudeComposite7d = true,
 	recentUsage = true,
+	remainingQuota = false,
 	includeUntracked = true,
 	includeNonTern = false,
 	hideOld = false,
@@ -774,6 +775,9 @@ end
 -- One window: label, bar with pace tick and recent tail, and its reset line.
 local function windowRow(key: string, label: string, w: any, now: number, stale: boolean, pool: any, credits: string): (Node, string?)
 	local pct = math.clamp(if pool then pool.usedPercent else (tonumber(val(w.usedPercent)) or 0), 0, 100)
+	local remaining = setting("remainingQuota")
+	local rounded = math.floor(pct + 0.5)
+	local caption = if remaining then (100 - rounded) .. "% left" else rounded .. "%"
 	local pace = -1
 	if not stale then
 		pace = if pool then pool.pacePct else pacePercent(w, now)
@@ -782,19 +786,20 @@ local function windowRow(key: string, label: string, w: any, now: number, stale:
 	local lvl = if stale then nil else level(pct, if settled then pace else -1)
 	local token = if lvl then LEVEL_TONE[lvl] else "muted"
 	local props: { [string]: any } = {
-		value = pct / 100,
+		value = (if remaining then 100 - pct else pct) / 100,
 		size = "md",
 		grow = 1,
 		role = if lvl == "orange" then "sterna.bar-orange" else "sterna.bar",
 	}
-	local percent = withp(ui.text({ ui.span(string.format("%d%%", math.floor(pct + 0.5)), if lvl and lvl ~= "ok" then LEVEL_TONE[lvl] else "mono") }),
+	local percent = withp(ui.text({ ui.span(caption, if lvl and lvl ~= "ok" then LEVEL_TONE[lvl] else "mono") }),
 		{ min = { w = "5ch" }, basis = "content", role = "sterna.pct" })
 	local recent = if stale or not setting("recentUsage") then nil else (if pool then pool.recent else val(w.recent))
 	local tail = 0
 	if type(recent) == "table" then
 		tail = math.min(pct, math.max(0, tonumber(val(recent.consumedPercent)) or 0))
 	end
-	if tail > 0 then
+	-- The recent tail is spent quota, never part of the remaining fill.
+	if tail > 0 and not remaining then
 		props.parts = {
 			{ value = (pct - tail) / 100, token = token, label = "earlier" },
 			{ value = tail / 100, token = token, label = "last " .. str(recent.hours) .. "h" },
@@ -814,12 +819,12 @@ local function windowRow(key: string, label: string, w: any, now: number, stale:
 			if pct > pace then
 				local toFull = if pct > 0 then elapsedSecs * (100 - pct) / pct else 0
 				tip ..= ": over pace, projected " .. math.floor(math.min(999, pct * 100 / pace) + 0.5)
-					.. "% at reset, hits 100% in ~" .. span(toFull)
+					.. (if remaining then "% used at reset, runs out in ~" else "% at reset, hits 100% in ~") .. span(toFull)
 			else
 				tip ..= ": on pace, lasts until the reset"
 			end
 		end
-		props.marks = { { at = pace / 100, tone = if settled and pct > pace then "error" else "neutral", title = tip } }
+		props.marks = { { at = (if remaining then 100 - pace else pace) / 100, tone = if settled and pct > pace then "error" else "neutral", title = tip } }
 	end
 
 	local meta: { any } = {}
@@ -849,7 +854,8 @@ local function windowRow(key: string, label: string, w: any, now: number, stale:
 			table.insert(meta, ui.span(reset, "muted"))
 		end
 		if settled then
-			table.insert(meta, ui.span(" · proj " .. math.floor(math.min(999, pct * 100 / pace) + 0.5) .. "%", "muted"))
+			table.insert(meta, ui.span(" · proj " .. math.floor(math.min(999, pct * 100 / pace) + 0.5)
+				.. (if remaining then "% used" else "%"), "muted"))
 		end
 		if credits ~= "" then
 			table.insert(meta, ui.span(" · ", "muted"))
@@ -871,7 +877,7 @@ local function windowRow(key: string, label: string, w: any, now: number, stale:
 	if #meta > 0 then
 		table.insert(kids, ui.row({ withp(ui.text(""), { min = { w = "11ch" }, basis = "content" }), ui.text(meta) }))
 	end
-	return withp(ui.lines(kids), { key = nodeKey(key), role = if pct < 1 then "sterna.unused" else nil }), lvl
+	return withp(ui.lines(kids), { key = nodeKey(key), role = if not remaining and pct < 1 then "sterna.unused" else nil }), lvl
 end
 
 -- The windows a record shows: core windows always, unused extras hidden for one account.
@@ -1197,8 +1203,9 @@ do
 		return nil
 	end
 
-	local function roundPct(pct: number): string
-		return math.floor(math.clamp(pct, 0, 100) + 0.5) .. "%"
+	local function roundPct(pct: number, remaining: boolean): string
+		local rounded = math.floor(math.clamp(pct, 0, 100) + 0.5)
+		return (if remaining then 100 - rounded else rounded) .. "%"
 	end
 
 	-- Tern keeps a graph widget's newest 120 samples.
@@ -1210,7 +1217,7 @@ do
 	-- has a reading, the time of its first sample second when that is later than
 	-- the span's start; nil when any account has no runs, so the graph never
 	-- pools fewer accounts than the ring.
-	local function seriesOf(accounts: { any }, now: number): ({ number }?, number?)
+	local function seriesOf(accounts: { any }, now: number, remaining: boolean): ({ number }?, number?)
 		local tracked = {}
 		local spanSecs = 0
 		for _, a in accounts do
@@ -1246,7 +1253,8 @@ do
 				if #out == 0 and i > 0 then
 					since = t
 				end
-				table.insert(out, math.floor(math.clamp(sum / total, 0, 100) * 10 + 0.5) / 1000)
+				local used = math.floor(math.clamp(sum / total, 0, 100) * 10 + 0.5) / 1000
+				table.insert(out, if remaining then 1 - used else used)
 			end
 		end
 		if #out < 2 then
@@ -1314,14 +1322,17 @@ do
 		end
 		-- The hover text: a line per window, then each account's own percents.
 		local lines = if stale then { "Last known" } else {}
+		local remaining = setting("remainingQuota")
+		local suffix = if remaining then " left" else ""
 		local parts = {}
 		local worst: string? = nil
 		for _, w in windows do
 			w.pct = math.clamp(w.pct, 0, 100)
 			w.lvl = if stale then nil else level(w.pct, if w.pace >= 3 then w.pace else -1)
 			worst = worse(worst, w.lvl)
-			table.insert(parts, roundPct(w.pct))
-			local line = w.label .. " " .. roundPct(w.pct)
+			local percent = roundPct(w.pct, remaining)
+			table.insert(parts, percent)
+			local line = w.label .. " " .. percent .. suffix
 			if not stale and w.reset and w.reset > now then
 				line ..= " · resets in " .. span(w.reset - now)
 			end
@@ -1336,7 +1347,7 @@ do
 				if val(r.ok) == true and val(r.error) == nil then
 					for _, spec in POOLED_WINDOWS do
 						local w = windowOf(r, spec[1])
-						table.insert(each, if w then roundPct(tonumber(val(w.usedPercent)) or 0) else "–")
+						table.insert(each, if w then roundPct(tonumber(val(w.usedPercent)) or 0, remaining) .. suffix else "–")
 					end
 				else
 					table.insert(each, "no reading")
@@ -1351,15 +1362,15 @@ do
 		local function graph(w: any): ({ number }?, string)
 			local series, since = nil, nil
 			if w and not stale then
-				series, since = seriesOf(w.accounts, now)
+				series, since = seriesOf(w.accounts, now, remaining)
 			end
 			return series, if since then title .. "\nGraph since " .. absoluteTime(since, now) else title
 		end
 		local series, graphTitle = graph(windows[1])
 		out[id] = {
-			text = if #parts > 0 then table.concat(parts, " · ") else balance,
+			text = if #parts > 0 then table.concat(parts, " · ") .. suffix else balance,
 			tone = if stale then "muted" elseif worst then STATUS_TONE[worst] else nil,
-			value = if windows[1] then windows[1].pct / 100 else nil,
+			value = if windows[1] then (if remaining then 100 - windows[1].pct else windows[1].pct) / 100 else nil,
 			series = series,
 			title = graphTitle,
 		}
@@ -1370,9 +1381,9 @@ do
 				series, graphTitle = graph(weekly)
 			end
 			out[id .. "-7d"] = {
-				text = "7d " .. roundPct(weekly.pct),
+				text = "7d " .. roundPct(weekly.pct, remaining) .. suffix,
 				tone = if stale then "muted" elseif weekly.lvl then STATUS_TONE[weekly.lvl] else nil,
-				value = weekly.pct / 100,
+				value = (if remaining then 100 - weekly.pct else weekly.pct) / 100,
 				series = series,
 				title = graphTitle,
 			}
@@ -4711,7 +4722,7 @@ local SETTINGS_PAGES = {
 	{ id = "about", label = "About", icon = "globe" },
 }
 local SETTINGS_LEADS = {
-	usage = "Choose the details shown in the Usage tab. Changes save immediately.",
+	usage = "Choose what the Usage tab and usage widgets show. Changes save immediately.",
 	providers = "Every provider you are logged in to appears here: omp's logins, Meridian, ~/.claude, ~/.codex and the keys in ~/.codexbar/config.json. A newly detected one starts on; switch one off to hide it from usage and the widget bar.",
 	agents = "Choose which agents appear in Agents and History.",
 	sidebar = "Open the session sidebar with Ctrl+Alt+E. Changes apply while it is open.",
@@ -4719,6 +4730,8 @@ local SETTINGS_LEADS = {
 	about = "Sterna brings provider usage and coding-agent sessions to KDE Plasma and Tern. It reads usage from omp and the upstream CodexBar CLI.",
 }
 local SETTINGS_ROWS: { any } = {
+	{ id = "remainingQuota", page = "usage", section = "Display", label = "Show remaining quota",
+		hint = "Show how much quota is left instead of how much was used, in the Usage tab and widget bar." },
 	{ id = "forecast", page = "usage", section = "Details", label = "Codex reset forecast",
 		hint = "Show the cached reset forecast. Enabling it does not fetch immediately." },
 	{ id = "recentUsage", page = "usage", section = "Details", label = "Recent consumption",

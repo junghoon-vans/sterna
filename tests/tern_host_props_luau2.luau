@@ -215,6 +215,14 @@ do (function()
 		assert(complete.series and #complete.series >= 2, "complete pool has no graph")
 		local expected = math.floor(weighted / weights * 10 + 0.5) / 1000
 		for _, y in complete.series do assert(math.abs(y - expected) < 1e-9, "incorrect weighted history") end
+		fake.kv.settings.remainingQuota = true
+		local remaining = usageWidgets({ providers = records }, wall).claude
+		assert(math.abs(remaining.value + complete.value - 1) < 1e-9 and remaining.tone == complete.tone)
+		assert(#remaining.series == #complete.series)
+		for i, y in remaining.series do
+			assert(math.abs(y + complete.series[i] - 1) < 1e-9, "remaining graph disagrees with used history")
+		end
+		fake.kv.settings.remainingQuota = false
 		records[missing].primary.runs = if r(0, 1) == 0 then {} else fake.NULL
 		local incomplete = usageWidgets({ providers = records }, wall).claude
 		assert(incomplete.series == nil, "partial pool graphed fewer accounts than the ring")

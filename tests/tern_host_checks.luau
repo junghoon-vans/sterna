@@ -343,6 +343,32 @@ do (function()
 		assert(fake.kv.sidebarRows[1].summary == "Review notes")
 	end)
 
+	check("remaining quota updates the dashboard and widgets without fetching", function()
+		fresh()
+		local now = os.time()
+		store.usage = { providers = {
+			{ id = "claude", ok = true, primary = { windowMinutes = 300, usedPercent = 0 },
+				secondary = { windowMinutes = 10080, usedPercent = 40 } },
+			{ id = "codex", ok = true, secondary = { windowMinutes = 10080, usedPercent = 100 } },
+			{ id = "openrouter", ok = true, balanceText = "$12.50 left" },
+		} }
+		publishSummary()
+		assert(fake.kv.summary.usage.claude.text == "0% · 40%")
+		assert(fake.kv.summary.usage["codex-7d"].text == "7d 100%")
+		local s = prefs.new(fakeBlock().cx, "usage")
+		prefs.event(s, { ev = "change", item = "remainingQuota", value = true })
+		local usage = fake.kv.summary.usage
+		assert(usage.claude.text == "100% · 60% left" and usage.claude.value == 1)
+		assert(usage["codex-7d"].text == "7d 0% left" and usage["codex-7d"].value == 0)
+		assert(usage["codex-7d"].tone == "error" and usage.openrouter.text == "$12.50 left")
+		local dashboard = fake.text(providerCards(store.usage, now))
+		assert(dashboard:find("100% left", 1, true) and dashboard:find("0% left", 1, true))
+		assert(dashboard:find("not started", 1, true), "display mode changed the reset status")
+		assert(#fake.runsOf("sterna_fetch.py") == 0)
+		assert(saveSetting(s, SETTINGS_BY_ID.remainingQuota, nil))
+		assert(fake.kv.summary.usage.claude.text == "0% · 40%")
+	end)
+
 	check("prefs: provider rows follow detected; toggling writes disabledProviders", function()
 		fresh("d1")
 		local s = prefs.new(fakeBlock().cx, "providers")
