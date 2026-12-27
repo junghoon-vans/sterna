@@ -792,7 +792,7 @@ local function windowRow(key: string, label: string, w: any, now: number, stale:
 		role = if lvl == "orange" then "sterna.bar-orange" else "sterna.bar",
 	}
 	local percent = withp(ui.text({ ui.span(caption, if lvl and lvl ~= "ok" then LEVEL_TONE[lvl] else "mono") }),
-		{ min = { w = "5ch" }, basis = "content", role = "sterna.pct" })
+		{ min = { w = if remaining then "9ch" else "5ch" }, basis = "content", role = "sterna.pct" })
 	local recent = if stale or not setting("recentUsage") then nil else (if pool then pool.recent else val(w.recent))
 	local tail = 0
 	if type(recent) == "table" then

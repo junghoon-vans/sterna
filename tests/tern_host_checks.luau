@@ -361,8 +361,10 @@ do (function()
 		assert(usage.claude.text == "100% · 60% left" and usage.claude.value == 1)
 		assert(usage["codex-7d"].text == "7d 0% left" and usage["codex-7d"].value == 0)
 		assert(usage["codex-7d"].tone == "error" and usage.openrouter.text == "$12.50 left")
-		local dashboard = fake.text(providerCards(store.usage, now))
-		assert(dashboard:find("100% left", 1, true) and dashboard:find("0% left", 1, true))
+		local dashboard = "\n" .. fake.text(providerCards(store.usage, now)) .. "\n"
+		for _, caption in { "100% left", "60% left", "0% left" } do
+			assert(dashboard:find("\n" .. caption .. "\n", 1, true), "missing dashboard caption: " .. caption)
+		end
 		assert(dashboard:find("not started", 1, true), "display mode changed the reset status")
 		assert(#fake.runsOf("sterna_fetch.py") == 0)
 		assert(saveSetting(s, SETTINGS_BY_ID.remainingQuota, nil))

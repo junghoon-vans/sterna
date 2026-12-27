@@ -15,10 +15,13 @@ the Plasma widget in its popup and as rings in the panel.
 
 ## What it shows
 
-- **Meters per provider.** Bars with percent used and reset countdown. Balance
-  providers (OpenRouter, Kilo, TypeSafe) show what is left instead. A Claude
-  window nobody has used since its reset reads `not started · resets 5h after
-  first use`: Anthropic starts the next window on the first message.
+- **Meters per provider.** Bars show percent used and the time until reset.
+  In Tern, turn on **Show remaining quota** under **Sterna Settings → Usage**
+  to see percent left in the Usage tab and widget bar. Warnings and forecasts
+  still use percent used. Balance providers (OpenRouter, Kilo, TypeSafe)
+  always show what is left. A Claude window nobody has used since its reset
+  reads `not started · resets 5h after first use`: Anthropic starts the next
+  window on the first message.
 - **Pace.** Each bar has a tick where even use would sit right now, and the
   reset line adds `proj N%`, the usage at reset if the current rate holds.
   Bars stay green while you are behind the tick, whatever the percentage.
@@ -30,8 +33,9 @@ the Plasma widget in its popup and as rings in the panel.
   plan (Claude Team, Claude Max 5x), and combined 5h and 7d bars that pool
   them in Pro allowances (Max 5x and Team seats on the 5x tier count as 5,
   Max 20x as 20).
-- **Recent usage.** 7d bars highlight what the last 24 hours used, 5h bars the
-  last hour, e.g. `13% in last 24h`.
+- **Recent usage.** When showing percent used, 7d bars highlight what the last
+  24 hours used, and 5h bars highlight the last hour. Remaining-quota bars do
+  not include this highlight.
 - **Saved resets.** Claude and Codex show unused reset credits and when the
   soonest expires.
 - **omp rotation.** When omp's `sub-rotate` extension rotates Claude

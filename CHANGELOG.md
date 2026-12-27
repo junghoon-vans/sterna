@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- In Tern, turn on **Show remaining quota** under **Sterna Settings → Usage** to see what's left in the Usage tab and widget bar.
+
 ### Fixes
 
 - In a Tern window on another machine, clicking omp's status row opens that host's dashboard on Waiting, or focuses it if already open, instead of looking the session up on the wrong machine.
